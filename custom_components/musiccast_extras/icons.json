@@ -26,6 +26,9 @@
       "speaker_pattern": {
         "default": "mdi:speaker-multiple"
       },
+      "hdmi_standby_through": {
+        "default": "mdi:video-input-hdmi"
+      },
       "alarm_source": {
         "default": "mdi:alarm"
       },

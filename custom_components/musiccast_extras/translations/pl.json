@@ -57,6 +57,14 @@
       "speaker_pattern": {
         "name": "Konfiguracja głośników"
       },
+      "hdmi_standby_through": {
+        "name": "Przelot HDMI w czuwaniu",
+        "state": {
+          "off": "Wyłączony",
+          "on": "Włączony",
+          "auto": "Automatyczny"
+        }
+      },
       "alarm_source": {
         "name": "Źródło budzika"
       },

@@ -57,6 +57,14 @@
       "speaker_pattern": {
         "name": "Speaker pattern"
       },
+      "hdmi_standby_through": {
+        "name": "HDMI standby through",
+        "state": {
+          "off": "Off",
+          "on": "On",
+          "auto": "Auto"
+        }
+      },
       "alarm_source": {
         "name": "Alarm source"
       },

@@ -8,6 +8,7 @@
           'func': dict({
             'hdmi_out_1': True,
             'hdmi_out_2': False,
+            'hdmi_standby_through': 'auto',
             'response_code': 0,
             'speaker_pattern': 1,
           }),
@@ -102,6 +103,12 @@
               'speaker_pattern',
               'hdmi_out_1',
               'hdmi_out_2',
+              'hdmi_standby_through',
+            ]),
+            'hdmi_standby_through_list': list([
+              'off',
+              'on',
+              'auto',
             ]),
             'input_list': list([
               dict({

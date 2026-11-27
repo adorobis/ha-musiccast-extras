@@ -63,6 +63,12 @@ async def test_entities(
             id="speaker_pattern",
         ),
         pytest.param(
+            "select.living_room_hdmi_standby_through",
+            "off",
+            "system/setHdmiStandbyThrough?value=off",
+            id="hdmi_standby_through",
+        ),
+        pytest.param(
             "select.living_room_preset_name",
             "Album 3 [NET RADIO]",
             "netusb/recallPreset?zone=main&num=2",

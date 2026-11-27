@@ -1,4 +1,4 @@
-"""Selects: Auro-3D modes, speaker pattern, alarm source, preset."""
+"""Selects: Auro-3D modes, speaker pattern, HDMI standby through, alarm source, preset."""
 
 from typing import Any
 
@@ -46,6 +46,13 @@ def _entities(device: MusicCastExtrasDevice) -> list[SelectEntity]:
     patterns = f.raw.get("system", {}).get("speaker_pattern_num")
     if "speaker_pattern" in f.system and patterns and not device.core_capability("speaker_pattern"):
         entities.append(SpeakerPatternSelect(device, int(patterns)))
+    through = f.raw.get("system", {}).get("hdmi_standby_through_list", [])
+    if (
+        "hdmi_standby_through" in f.system
+        and through
+        and "hdmi_standby_through" in (device.data or {}).get("func", {})
+    ):
+        entities.append(HdmiStandbyThroughSelect(device, through))
     alarm = (device.data or {}).get("clock", {}).get("alarm", {})
     inputs = f.raw.get("clock", {}).get("alarm_input_list", [])
     if "oneday" in alarm and inputs:
@@ -106,6 +113,27 @@ class SpeakerPatternSelect(MusicCastExtrasEntity, SelectEntity):
     async def async_select_option(self, option: str) -> None:
         """Switch pattern."""
         await self.device.command(f"system/setSpeakerPattern?num={option}")
+
+
+class HdmiStandbyThroughSelect(MusicCastExtrasEntity, SelectEntity):
+    """HDMI standby through: pass HDMI to the TV while the receiver is in standby."""
+
+    _attr_entity_category = EntityCategory.CONFIG
+
+    def __init__(self, device: MusicCastExtrasDevice, options: list[str]) -> None:
+        """Initialize."""
+        super().__init__(device, "hdmi_standby_through")
+        self._attr_options = list(options)
+
+    @property
+    def current_option(self) -> str | None:
+        """Return the mode."""
+        value = self.data.get("func", {}).get("hdmi_standby_through")
+        return value if value in self.options else None
+
+    async def async_select_option(self, option: str) -> None:
+        """Set the mode."""
+        await self.device.command(f"system/setHdmiStandbyThrough?value={option}")
 
 
 class AlarmSourceSelect(MusicCastExtrasEntity, SelectEntity):
