@@ -20,6 +20,7 @@ before patching (and in CI against the newest Home Assistant), so a change
 in Home Assistant disables the extras instead of breaking MusicCast.
 """
 
+from html import unescape
 import logging
 from typing import Any
 
@@ -88,6 +89,9 @@ DEVICE_METHODS = ("select_source", "get_list_info", "return_in_list", "select_li
 # MusicCastDevice.netusb_seekable / netusb_seek.
 NETUSB_SEEKABLE = 1 << 31
 PYAMAHA_DEVICE_METHODS = ("dlna_avt_request", "request_json")
+# Texts the device passes on as it gets them: internet radio stations often
+# send HTML entities in the stream title ("Bielszy odcie&#324; bluesa").
+TEXT_PROPERTIES = ("media_title", "media_artist", "media_album_name")
 
 _originals: dict[str, Any] = {}
 _original_inputs: tuple[str, ...] | None = None
@@ -378,9 +382,10 @@ def apply() -> None:
         original = getattr(cls, name).fget
 
         def getter(self):
-            if cd := _cd(self):
-                return read(cd[0], cd[1])
-            return original(self)
+            value = read(cd[0], cd[1]) if (cd := _cd(self)) else original(self)
+            if name in TEXT_PROPERTIES and isinstance(value, str) and "&" in value:
+                return unescape(value)
+            return value
 
         return property(getter)
 

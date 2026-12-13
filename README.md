@@ -91,6 +91,12 @@ Tidal can't, nor can the MusicCast app seek there.
 For media-server tracks some speakers report no duration. Then Home Assistant shows no progress
 bar, but the `media_player.media_seek` action (e.g. in an automation or script) still works.
 
+### Readable titles from internet radio
+
+Some internet radio stations send HTML entities in the stream title, and the device passes them
+on, so the player showed e.g. "Bielszy odcie&#324; bluesa". Title, artist and album are decoded
+("Bielszy odcień bluesa", "&amp;" becomes "&").
+
 ### Resume after a Home Assistant restart
 
 A restart cuts the speaker's connection to Home Assistant. It plays on from its buffer (about
@@ -372,6 +378,9 @@ Dodatki do wbudowanej integracji Yamaha MusicCast:
   internetowe, USB, Tidal, Qobuz, Deezer, Amazon Music i pozostałe źródła z listami, z
   wyszukiwaniem i pozycją „Continue” z ostatnio odtwarzaną listą.
 - **Wyszukiwarka** na odtwarzaczach MusicCast.
+- **Czytelne tytuły z radia internetowego**: encje HTML, które niektóre stacje wysyłają w
+  tytule strumienia („Bielszy odcie&#324; bluesa”), są zamieniane na litery w tytule,
+  wykonawcy i albumie.
 - **Tytuł, wykonawca, okładka, czas trwania i przewijanie** dla mediów wysyłanych z Home Assistant
   przez źródła z metadanymi, np. [Radio Nowy Świat](https://github.com/adorobis/ha-nowyswiat).
 - **Wznawianie po restarcie Home Assistant**: od razu, od bieżącego miejsca. Także po wyłączeniu
