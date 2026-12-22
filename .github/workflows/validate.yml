@@ -47,7 +47,11 @@ jobs:
         with:
           python-version: "3.14"
       - run: pip install -r requirements_test.txt
-      - run: pip install $(python scripts/ha_requirements.py)
+      # Again with the versions Home Assistant pins: newer releases of its
+      # dependencies can break the test fixtures.
+      - run: |
+          pip install -r requirements_test.txt $(python scripts/ha_requirements.py) \
+            -c "$(python -c 'import homeassistant as h; print(h.__path__[0])')/package_constraints.txt"
       - run: pytest --cov --cov-report=term-missing --cov-fail-under=95
 
   compat:
