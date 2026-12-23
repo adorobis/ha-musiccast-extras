@@ -14,6 +14,9 @@ Path-based browsing (browse.py) covers every input the core integration
 browses (aiomusiccast's MusicCastMediaContent.BROWSABLE_INPUTS: server,
 net_radio, usb, qobuz, deezer, ...) plus Tidal, which is added to that list.
 
+Patched on SwitchCapability: is_on / async_turn_on / async_turn_off of the
+party mode switch, whose state the core integration often gets wrong.
+
 Everything is undone by remove(), so the integration can be unloaded
 without a restart. missing_hooks() lists what this relies on and is checked
 before patching (and in CI against the newest Home Assistant), so a change
@@ -93,7 +96,14 @@ PYAMAHA_DEVICE_METHODS = ("dlna_avt_request", "request_json")
 # send HTML entities in the stream title ("Bielszy odcie&#324; bluesa").
 TEXT_PROPERTIES = ("media_title", "media_artist", "media_album_name")
 
+# The party mode switch of the core integration. aiomusiccast takes its state
+# from each zone's status in turn, so the last zone wins, and a zone that party
+# mode doesn't include (Zone 4 of an RX-A8A) always reports it off.
+PARTY_MODE = "PARTY_MODE"  # capability ID
+SWITCH_METHODS = ("async_turn_on", "async_turn_off")
+
 _originals: dict[str, Any] = {}
+_switch_originals: dict[str, Any] = {}
 _original_inputs: tuple[str, ...] | None = None
 
 
@@ -106,6 +116,7 @@ def missing_hooks() -> list[str]:
         from aiomusiccast.pyamaha import AsyncDevice, NetUSB  # noqa: PLC0415
         from homeassistant.components.yamaha_musiccast import (  # noqa: PLC0415
             media_player as mc_media_player,
+            switch as mc_switch,
         )
     except ImportError as err:
         return [f"import: {err}"]
@@ -120,6 +131,14 @@ def missing_hooks() -> list[str]:
         f"MusicCastMediaPlayer.{p}"
         for p in ENTITY_PROPERTIES
         if not isinstance(getattr(cls, p, None), property)
+    ]
+    switch_cls = getattr(mc_switch, "SwitchCapability", None)
+    if not isinstance(getattr(switch_cls, "is_on", None), property):
+        missing.append("SwitchCapability.is_on")
+    missing += [
+        f"SwitchCapability.{m}"
+        for m in SWITCH_METHODS
+        if not callable(getattr(switch_cls, m, None))
     ]
     if not isinstance(getattr(MusicCastMediaContent, "BROWSABLE_INPUTS", None), tuple):
         missing.append("MusicCastMediaContent.BROWSABLE_INPUTS")
@@ -189,8 +208,54 @@ def _root_id(media_id: str | None) -> str | None:
     return None
 
 
+def _party_mode(entity: Any) -> bool | None:
+    """Return party mode from the system status, None if not known (or another switch)."""
+    if entity.capability.id != PARTY_MODE or (ext := _extras(entity)) is None:
+        return None
+    return (ext.data or {}).get("func", {}).get("party_mode")
+
+
+def _apply_switch() -> None:
+    """Take the state of the party mode switch from the system status."""
+    from homeassistant.components.yamaha_musiccast.switch import SwitchCapability  # noqa: PLC0415
+
+    for name in ("is_on", *SWITCH_METHODS):
+        _switch_originals[name] = SwitchCapability.__dict__.get(name)
+    orig_is_on = SwitchCapability.is_on.fget
+
+    def is_on(self) -> bool | None:
+        party_mode = _party_mode(self)
+        return orig_is_on(self) if party_mode is None else party_mode
+
+    def _command(name: str):
+        original = getattr(SwitchCapability, name)
+
+        async def command(self, **kwargs: Any) -> None:
+            await original(self, **kwargs)
+            if _party_mode(self) is not None:
+                await _extras(self).async_refresh()
+
+        return command
+
+    SwitchCapability.is_on = property(is_on)
+    for name in SWITCH_METHODS:
+        setattr(SwitchCapability, name, _command(name))
+
+
+def _restore(cls: type, originals: dict[str, Any]) -> None:
+    """Put the original attributes back on a patched class."""
+    for name, value in originals.items():
+        if value is None:
+            # Was inherited (e.g. async_media_seek from MediaPlayerEntity).
+            if name in cls.__dict__:
+                delattr(cls, name)
+        else:
+            setattr(cls, name, value)
+    originals.clear()
+
+
 def apply() -> None:
-    """Patch the core MusicCast media player."""
+    """Patch the core MusicCast media player and party mode switch."""
     global _original_inputs, PATH_INPUTS  # noqa: PLW0603
     from aiomusiccast.musiccast_media_content import MusicCastMediaContent  # noqa: PLC0415
     from homeassistant.components.yamaha_musiccast import (  # noqa: PLC0415
@@ -439,6 +504,7 @@ def apply() -> None:
     for name, read in cd_info.items():
         setattr(cls, name, _cd_property(name, read))
     _originals.update(orig)
+    _apply_switch()
 
     _original_inputs = MusicCastMediaContent.BROWSABLE_INPUTS
     PATH_INPUTS = tuple(dict.fromkeys((*_original_inputs, *EXTRA_PATH_INPUTS)))
@@ -455,17 +521,11 @@ def remove() -> None:
     from aiomusiccast.musiccast_media_content import MusicCastMediaContent  # noqa: PLC0415
     from homeassistant.components.yamaha_musiccast import (  # noqa: PLC0415
         media_player as mc_media_player,
+        switch as mc_switch,
     )
 
-    cls = mc_media_player.MusicCastMediaPlayer
-    for name, value in _originals.items():
-        if value is None:
-            # Was inherited (e.g. async_media_seek from MediaPlayerEntity).
-            if name in cls.__dict__:
-                delattr(cls, name)
-        else:
-            setattr(cls, name, value)
-    _originals.clear()
+    _restore(mc_media_player.MusicCastMediaPlayer, _originals)
+    _restore(mc_switch.SwitchCapability, _switch_originals)
     if _original_inputs is not None:
         MusicCastMediaContent.BROWSABLE_INPUTS = _original_inputs
         _original_inputs = None

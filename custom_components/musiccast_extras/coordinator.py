@@ -254,11 +254,12 @@ class MusicCastExtrasDevice(DataUpdateCoordinator[dict[str, Any]]):
 
     @callback
     def _async_on_update(self) -> None:
-        """Follow the IP address; let the core players show the new CD data."""
+        """Follow the IP address; let the core entities show the new data."""
         self.async_update_configuration_url()
-        if "cd" in self.features.inputs:
-            # The patched media player shows the CD's track and transport from
-            # this data, which arrives after the core player wrote its state.
+        if "cd" in self.features.inputs or "party_mode" in self.features.system:
+            # The patched media player shows the CD's track and transport, and
+            # the patched party mode switch its state, from this data, which
+            # arrives after the core entities wrote their state.
             self.core.async_update_listeners()
 
     @callback

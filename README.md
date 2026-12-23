@@ -97,6 +97,13 @@ Some internet radio stations send HTML entities in the stream title, and the dev
 on, so the player showed e.g. "Bielszy odcie&#324; bluesa". Title, artist and album are decoded
 ("Bielszy odcień bluesa", "&amp;" becomes "&").
 
+### A party mode switch that shows the right state
+
+The MusicCast integration reads party mode from each zone, so a zone that party mode doesn't
+include (e.g. Zone 4 of an RX-A8A) made the switch show "off" while party mode was on, and it
+could not be turned off from Home Assistant. The switch now shows what the receiver itself
+reports.
+
 ### Resume after a Home Assistant restart
 
 A restart cuts the speaker's connection to Home Assistant. It plays on from its buffer (about
@@ -381,6 +388,8 @@ Dodatki do wbudowanej integracji Yamaha MusicCast:
 - **Czytelne tytuły z radia internetowego**: encje HTML, które niektóre stacje wysyłają w
   tytule strumienia („Bielszy odcie&#324; bluesa”), są zamieniane na litery w tytule,
   wykonawcy i albumie.
+- **Przełącznik Party Mode pokazuje prawdziwy stan** amplitunera, więc da się nim też wyłączyć
+  tryb party.
 - **Tytuł, wykonawca, okładka, czas trwania i przewijanie** dla mediów wysyłanych z Home Assistant
   przez źródła z metadanymi, np. [Radio Nowy Świat](https://github.com/adorobis/ha-nowyswiat).
 - **Wznawianie po restarcie Home Assistant**: od razu, od bieżącego miejsca. Także po wyłączeniu
