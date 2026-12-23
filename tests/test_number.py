@@ -8,7 +8,7 @@ from homeassistant.components.number import (
 )
 from homeassistant.const import ATTR_ENTITY_ID, Platform
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import ServiceValidationError
+from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, snapshot_platform
@@ -142,3 +142,56 @@ async def test_tuner_preset(
 
     await _set(hass, "number.living_room_preset", 4)
     assert receiver.yxc.commands == [("tuner/recallPreset?zone=main&band=dab&num=4", None)]
+
+
+AUDIO_DELAY = "number.terrace_audio_delay"
+
+
+@pytest.mark.usefixtures("init_integration")
+async def test_audio_delay(
+    hass: HomeAssistant, receiver: Speaker, freezer: FrozenDateTimeFactory
+) -> None:
+    """The delay of a zone is set in the format of the web setup, and changes there show up."""
+    assert hass.states.get(AUDIO_DELAY).state == "0"
+
+    await _set(hass, AUDIO_DELAY, 100)
+    assert receiver.xml.puts == [
+        '<?xml version="1.0" encoding="utf-8"?><YAMAHA_AV cmd="PUT"><Zone_2><Sound_Video>'
+        "<Audio_Delay><Val>100</Val><Exp>0</Exp><Unit>ms</Unit></Audio_Delay>"
+        "</Sound_Video></Zone_2></YAMAHA_AV>"
+    ]
+    assert hass.states.get(AUDIO_DELAY).state == "100"
+
+    receiver.xml.delays["Zone_2"] = 40
+    await refresh(hass, freezer)
+    assert hass.states.get(AUDIO_DELAY).state == "40"
+
+
+@pytest.mark.usefixtures("init_integration")
+async def test_audio_delay_errors(
+    hass: HomeAssistant, receiver: Speaker, freezer: FrozenDateTimeFactory
+) -> None:
+    """A refused or failed change is reported; a failed read keeps the last value."""
+    receiver.xml.code = 4
+    with pytest.raises(HomeAssistantError, match="response code 4"):
+        await _set(hass, AUDIO_DELAY, 100)
+    receiver.xml.code = 0
+    receiver.xml.status = 500
+    with pytest.raises(HomeAssistantError, match="Audio_Delay failed"):
+        await _set(hass, AUDIO_DELAY, 100)
+    await refresh(hass, freezer)
+    assert hass.states.get(AUDIO_DELAY).state == "0"
+    assert hass.states.get("number.living_room_balance").state != "unavailable"
+
+
+@pytest.mark.usefixtures("core_setup")
+async def test_no_audio_delay(
+    hass: HomeAssistant, receiver: Speaker, mock_config_entry: MockConfigEntry
+) -> None:
+    """A receiver without the setting gets no entity."""
+    receiver.xml.delays.clear()
+    mock_config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert hass.states.get(AUDIO_DELAY) is None
+    assert await hass.config_entries.async_unload(mock_config_entry.entry_id)

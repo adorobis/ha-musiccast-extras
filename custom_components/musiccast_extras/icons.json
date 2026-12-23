@@ -20,6 +20,9 @@
       },
       "preset": {
         "default": "mdi:star-box-outline"
+      },
+      "audio_delay": {
+        "default": "mdi:timer-music-outline"
       }
     },
     "select": {

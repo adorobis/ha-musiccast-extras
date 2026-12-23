@@ -75,6 +75,7 @@
               }),
             }),
             'zone2': dict({
+              'audio_delay': 0,
               'status': dict({
                 'input': 'net_radio',
                 'power': 'standby',

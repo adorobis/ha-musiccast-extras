@@ -174,6 +174,7 @@ device), next to its own entities. Their entity IDs follow the device name, e.g.
 | Scene 1 … *n* | button (per zone) | `scene`, `scene_num` | `<zone>/recallScene` |
 | Balance | number (per zone, device's range) | `balance` | `<zone>/setBalance` |
 | Volume (dB) | number (per zone, device's range) | `actual_volume` in dB mode | `<zone>/setActualVolume` |
+| Audio delay (0–100 ms; delays the zone's sound, to play in time with another room) | number (Zone 2 and 3) | the zone's setting in the receiver's Web Setup (`/Setup/`) | XML API: `Sound_Video/Audio_Delay` |
 | Surround:AI, Adaptive DSP level, Mono | switch (per zone) | `surround_ai`, `adaptive_dsp_level`, `mono` | `<zone>/setSurroundAI`, `setAdaptiveDspLevel`, `setMono` |
 | Auro-3D listening mode, Auro-Matic preset, Auro-Matic strength | select / number | Auro-3D in the zone status | `<zone>/setAuro3dListeningMode`, `setAuroMaticPreset`, `setAuroMaticStrength` |
 | HDMI out 1 … 3 | switch | `hdmi_out_1` … `hdmi_out_3` | `system/setHdmiOut<n>` |

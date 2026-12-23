@@ -40,6 +40,12 @@ EVENT_COOLDOWN = 5  # seconds between refreshes caused by device events
 # clients poll it too): keep the last data through this many failed
 # refreshes in a row before marking the entities unavailable.
 TOLERATED_FAILURES = 3
+# The zones' Audio Delay is only in the older XML API, which the web setup of
+# AV receivers uses. Its zone names, and the range the web setup offers (ms).
+XML_API = "/YamahaRemoteControl/ctrl"
+XML_ZONES = {"zone2": "Zone_2", "zone3": "Zone_3"}
+XML_TIMEOUT = 5  # seconds
+AUDIO_DELAY_RANGE = {"min": 0, "max": 100, "step": 1}
 MUSICCAST_DOMAIN = "yamaha_musiccast"
 MAIN_ZONE = "main"
 # The "Visit" link (a device has only one): the advanced "Web Setup" of AV
@@ -134,6 +140,7 @@ class MusicCastExtrasDevice(DataUpdateCoordinator[dict[str, Any]]):
         self._unsub_event: Any = None
         self._unsub_url: Any = None
         self.web_path = "/"
+        self.audio_delay_zones: list[str] = []
         self._failures = 0
         # Sent when the device goes away: its entities remove themselves.
         self.removed_signal = f"{DOMAIN}_removed_{id(self)}"
@@ -188,6 +195,64 @@ class MusicCastExtrasDevice(DataUpdateCoordinator[dict[str, Any]]):
             ) from err
         await self.async_refresh()
 
+    async def _xml(self, method: str, zone_id: str, node: str, value: str) -> str:
+        """Send a Sound_Video request to the XML API; return the answer, raise on errors."""
+        zone = XML_ZONES[zone_id]
+        path = f"{zone}/Sound_Video/{node}"
+        async with async_get_clientsession(self.hass).post(
+            f"http://{self.host}{XML_API}",
+            data=(
+                f'<?xml version="1.0" encoding="utf-8"?><YAMAHA_AV cmd="{method}"><{zone}>'
+                f"<Sound_Video><{node}>{value}</{node}></Sound_Video></{zone}></YAMAHA_AV>"
+            ),
+            headers={"Content-Type": "text/xml"},
+            timeout=aiohttp.ClientTimeout(total=XML_TIMEOUT),
+        ) as resp:
+            resp.raise_for_status()
+            answer = await resp.text()
+        code = re.search(r'<YAMAHA_AV[^>]*\bRC="(\d+)"', answer)
+        if code is None:
+            raise error("unexpected_answer", MusicCastApiError, path=path)
+        if code[1] != "0":
+            raise error("response_code", MusicCastApiError, path=path, code=code[1])
+        return answer
+
+    async def _async_read_audio_delay(self, zone_id: str) -> int | None:
+        """Return a zone's audio delay in ms, None if it can't be read."""
+        try:
+            answer = await self._xml("GET", zone_id, "Audio_Delay", "GetParam")
+        except (aiohttp.ClientError, TimeoutError, MusicCastApiError) as err:
+            _LOGGER.debug("%s: no audio delay of %s (%s)", self.host, zone_id, err)
+            return None
+        value = re.search(r"<Val>(\d+)</Val>", answer)
+        return int(value[1]) if value else None
+
+    async def async_find_audio_delay(self) -> None:
+        """Find the zones with an audio delay (receivers that serve the web setup)."""
+        if self.web_path not in WEB_PAGES:
+            return
+        for zone_id in self.features.zones:
+            if zone_id not in XML_ZONES:
+                continue
+            value = await self._async_read_audio_delay(zone_id)
+            if value is None:  # maybe a dropped request: the entity depends on this one
+                value = await self._async_read_audio_delay(zone_id)
+            if value is not None:
+                self.audio_delay_zones.append(zone_id)
+                self.data["zones"][zone_id]["audio_delay"] = value
+
+    async def async_set_audio_delay(self, zone_id: str, value: int) -> None:
+        """Set a zone's audio delay in ms."""
+        try:
+            await self._xml(
+                "PUT", zone_id, "Audio_Delay", f"<Val>{value}</Val><Exp>0</Exp><Unit>ms</Unit>"
+            )
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise error(
+                "command_failed", model=self.model, host=self.host, path="Audio_Delay", error=err
+            ) from err
+        await self.async_refresh()
+
     # ------------------------------------------------------------ polling
 
     async def _async_update_data(self) -> dict[str, Any]:
@@ -202,6 +267,9 @@ class MusicCastExtrasDevice(DataUpdateCoordinator[dict[str, Any]]):
                 zone: dict[str, Any] = {"status": await self.get(f"{zone_id}/getStatus")}
                 if "signal_info" in funcs:
                     zone["signal"] = (await self.get(f"{zone_id}/getSignalInfo")).get("audio", {})
+                if zone_id in self.audio_delay_zones:
+                    delay = await self._async_read_audio_delay(zone_id)
+                    zone["audio_delay"] = self.audio_delay(zone_id) if delay is None else delay
                 data["zones"][zone_id] = zone
             data["func"] = await self.get("system/getFuncStatus")
             data["network"] = await self.get("system/getNetworkStatus")
@@ -321,6 +389,10 @@ class MusicCastExtrasDevice(DataUpdateCoordinator[dict[str, Any]]):
     def zone_status(self, zone_id: str) -> dict[str, Any]:
         """Return the last getStatus of a zone."""
         return (self.data or {}).get("zones", {}).get(zone_id, {}).get("status", {})
+
+    def audio_delay(self, zone_id: str) -> int | None:
+        """Return the last audio delay of a zone in ms."""
+        return (self.data or {}).get("zones", {}).get(zone_id, {}).get("audio_delay")
 
     def zone_signal(self, zone_id: str) -> dict[str, Any]:
         """Return the last getSignalInfo audio block of a zone."""
@@ -459,5 +531,6 @@ async def async_create_device(
         _LOGGER.warning("Skipping %s: could not read its state", core_entry.title)
         return None
     await device.async_find_web_page()
+    await device.async_find_audio_delay()
     device.async_start_events()
     return device

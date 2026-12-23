@@ -1,16 +1,16 @@
-"""Numbers: balance, volume in dB, Auro-Matic strength, alarm volume, preset."""
+"""Numbers: balance, volume in dB, Auro-Matic strength, audio delay, alarm volume, preset."""
 
 from typing import Any
 
 from homeassistant.components.number import NumberEntity, NumberMode
-from homeassistant.const import EntityCategory
+from homeassistant.const import EntityCategory, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import DOMAIN, error
-from .coordinator import MusicCastExtrasConfigEntry, MusicCastExtrasDevice
+from .coordinator import AUDIO_DELAY_RANGE, MusicCastExtrasConfigEntry, MusicCastExtrasDevice
 from .entity import MusicCastExtrasEntity, async_setup_device_entities
 
 # One request at a time: the device's web server drops requests under load.
@@ -45,6 +45,7 @@ def _entities(device: MusicCastExtrasDevice) -> list[NumberEntity]:
             r := f.zone_range(zone_id, "auro_matic_strength")
         ):
             entities.append(ZoneNumber(device, zone_id, "auro_matic_strength", r))
+    entities += [AudioDelay(device, zone_id) for zone_id in device.audio_delay_zones]
     alarm = (device.data or {}).get("clock", {}).get("alarm", {})
     if "volume" in alarm and (r := f.clock_range("alarm_volume")):
         entities.append(AlarmVolume(device, r))
@@ -102,6 +103,30 @@ class ZoneNumber(MusicCastExtrasEntity, NumberEntity):
             await self.device.command(f"{zone}/setAuroMaticStrength?value={int(value)}")
         else:
             await self.device.command(f"{zone}/setBalance?value={int(value)}")
+
+
+class AudioDelay(MusicCastExtrasEntity, NumberEntity):
+    """Delay of a zone's sound, to play in time with another room."""
+
+    _attr_mode = NumberMode.SLIDER
+    _attr_entity_category = EntityCategory.CONFIG
+    _attr_native_unit_of_measurement = UnitOfTime.MILLISECONDS
+    _attr_native_min_value = AUDIO_DELAY_RANGE["min"]
+    _attr_native_max_value = AUDIO_DELAY_RANGE["max"]
+    _attr_native_step = AUDIO_DELAY_RANGE["step"]
+
+    def __init__(self, device: MusicCastExtrasDevice, zone_id: str) -> None:
+        """Initialize."""
+        super().__init__(device, "audio_delay", zone_id=zone_id)
+
+    @property
+    def native_value(self) -> int | None:
+        """Return the delay in ms."""
+        return self.device.audio_delay(self.zone_id)
+
+    async def async_set_native_value(self, value: float) -> None:
+        """Set the delay."""
+        await self.device.async_set_audio_delay(self.zone_id, int(value))
 
 
 class AlarmVolume(MusicCastExtrasEntity, NumberEntity):

@@ -45,6 +45,9 @@
       },
       "preset": {
         "name": "Preset"
+      },
+      "audio_delay": {
+        "name": "Opóźnienie dźwięku"
       }
     },
     "select": {

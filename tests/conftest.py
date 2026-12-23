@@ -13,6 +13,7 @@ from dataclasses import dataclass, field
 from datetime import timedelta
 import json
 from pathlib import Path
+import re
 from typing import Any
 from unittest.mock import AsyncMock, MagicMock, patch
 from urllib.parse import unquote
@@ -27,7 +28,10 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
-from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
+from pytest_homeassistant.test_util.aiohttp import (
+    AiohttpClientMocker,
+    AiohttpClientMockResponse,
+)
 from pytest_homeassistant.typing import WebSocketGenerator
 
 from custom_components.musiccast_extras import PLATFORMS, browse
@@ -173,6 +177,28 @@ class FakeRenderer:
 
 
 @dataclass
+class FakeXml:
+    """The XML API of a receiver: the audio delay of its zones, 0 ms at first."""
+
+    delays: dict[str, int] = field(default_factory=lambda: {"Zone_2": 0})
+    puts: list[str] = field(default_factory=list)
+    code: int = 0
+    status: int = 200
+
+    async def answer(self, method: str, url: Any, data: str) -> AiohttpClientMockResponse:
+        """Answer a request."""
+        zone = re.search(r"<(Zone_\d)>", data)[1]
+        code = self.code if zone in self.delays else 2
+        if 'cmd="PUT"' in data:
+            self.puts.append(data)
+            if code == 0:
+                self.delays[zone] = int(re.search(r"<Val>(\d+)</Val>", data)[1])
+        value = f"<Val>{self.delays.get(zone)}</Val><Exp>0</Exp><Unit>ms</Unit>" if not code else ""
+        text = f'<YAMAHA_AV rsp="GET" RC="{code}">{value}</YAMAHA_AV>'
+        return AiohttpClientMockResponse(method, url, status=self.status, text=text)
+
+
+@dataclass
 class Speaker:
     """A mocked MusicCast device: the aiomusiccast mock and its fake API."""
 
@@ -181,6 +207,7 @@ class Speaker:
     yxc: FakeYxc
     renderer: FakeRenderer
     entry: MockConfigEntry
+    xml: FakeXml = field(default_factory=FakeXml)
 
 
 def _zone(name: str, power: str, source: str, inputs: list[str]) -> MusicCastZoneData:
@@ -365,6 +392,10 @@ async def async_setup_core(
         # The receiver serves the advanced web setup, the CD player doesn't.
         status = 200 if speaker.host == RECEIVER_HOST else 404
         aioclient_mock.get(f"http://{speaker.host}/Setup/", status=status)
+        if speaker.host == RECEIVER_HOST:
+            aioclient_mock.post(
+                f"http://{speaker.host}/YamahaRemoteControl/ctrl", side_effect=speaker.xml.answer
+            )
     with patch(
         "homeassistant.components.yamaha_musiccast.MusicCastDevice",
         side_effect=lambda host, *_: by_host[host],
