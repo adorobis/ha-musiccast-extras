@@ -6,7 +6,6 @@ from typing import Any
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import DeviceInfo
 from homeassistant.helpers.dispatcher import async_dispatcher_connect
-from homeassistant.helpers.entity import Entity
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
@@ -23,13 +22,20 @@ def async_setup_device_entities(
     hass: HomeAssistant,
     entry: MusicCastExtrasConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
-    build: Callable[[MusicCastExtrasDevice], Iterable[Entity]],
+    build: Callable[[MusicCastExtrasDevice], Iterable[MusicCastExtrasEntity]],
 ) -> None:
-    """Add the entities of every device, now and for devices added later."""
+    """Add the entities of every device, now and for devices added later.
+
+    Entities the core integration provides itself are left out.
+    """
 
     @callback
     def _add(device: MusicCastExtrasDevice) -> None:
-        async_add_entities(build(device))
+        async_add_entities(
+            entity
+            for entity in build(device)
+            if device.core_capability(entity.key, entity.zone_id) is None
+        )
 
     for device in entry.runtime_data.values():
         _add(device)

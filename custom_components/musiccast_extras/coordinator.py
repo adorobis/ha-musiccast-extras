@@ -461,8 +461,8 @@ class MusicCastExtrasDevice(DataUpdateCoordinator[dict[str, Any]]):
     def core_capability(self, key: str, zone_id: str = MAIN_ZONE) -> tuple[str, str] | None:
         """Return (platform, core unique ID) when the core has an entity for an extra.
 
-        Newer aiomusiccast versions offer some extras (Surround AI, speaker
-        pattern) as capabilities, which the core integration makes entities of.
+        Newer aiomusiccast versions offer some extras (see CORE_TAKEOVERS) as
+        capabilities, which the core integration makes entities of.
         """
         for platform, takeover_key, capability_id, per_zone in CORE_TAKEOVERS:
             if takeover_key != key:

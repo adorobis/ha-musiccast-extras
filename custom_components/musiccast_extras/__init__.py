@@ -215,9 +215,9 @@ async def _async_sync_device(
 def _hand_over_to_core(hass: HomeAssistant, device: MusicCastExtrasDevice) -> None:
     """Give extras the core integration now provides to its entities.
 
-    Newer aiomusiccast versions turn Surround AI and the speaker pattern
-    into core entities. The extras then don't create theirs (the
-    platforms check core_capability), and here the registry entry of the
+    Newer aiomusiccast versions turn some extras (see CORE_TAKEOVERS)
+    into core entities. The extras then don't create theirs
+    (async_setup_device_entities), and here the registry entry of the
     old extras entity is removed and its entity ID, name, icon, area and
     hidden state move to the core entity, so automations keep working.
     The core entity was set up first and got a suffixed ID (_2).

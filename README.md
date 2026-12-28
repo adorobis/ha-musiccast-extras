@@ -184,9 +184,11 @@ device), next to its own entities. Their entity IDs follow the device name, e.g.
 | Alarm 1 … *n* (time, days, source, volume as attributes) | sensor, read-only | clock `multi_alarm` | `clock/getSettings` |
 | Restart, Restart network module | button | `system_reboot`, `network_reboot` | `system/requestSystemReboot`, `requestNetworkReboot` |
 
-Surround:AI and the speaker pattern are also built into aiomusiccast after 0.15.0. Once Home
-Assistant ships such a version, its Yamaha MusicCast integration creates these entities itself
-(the speaker pattern options are then named `pattern_1` … `pattern_n`). MusicCast Extras then
+Some of these are also built into newer aiomusiccast versions: Surround:AI and the speaker
+pattern since 0.16.0; HDMI out, balance, volume (dB), adaptive DSP level, mono and the Auro-3D
+settings since 0.17.0. Once Home Assistant ships such a version, its Yamaha MusicCast integration
+creates these entities itself (the speaker pattern options are then named `pattern_1` …
+`pattern_n`, and the volume in dB has no unit). MusicCast Extras then
 stops creating its own and gives their entity IDs, names, icons and areas to the core entities,
 so automations and dashboards keep working.
 

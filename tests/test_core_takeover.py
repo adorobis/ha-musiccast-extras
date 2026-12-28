@@ -1,14 +1,24 @@
 """Tests for extras that newer aiomusiccast versions give to the core integration."""
 
+from importlib.metadata import version
 from unittest.mock import AsyncMock
 
-from aiomusiccast.capabilities import BinarySetter, EntityType, OptionSetter
+from aiomusiccast import capability_registry
+from aiomusiccast.capabilities import (
+    BinarySetter,
+    Capability,
+    EntityType,
+    NumberSetter,
+    OptionSetter,
+)
+from aiomusiccast.features import DeviceFeature, ZoneFeature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+import pytest
 from pytest_homeassistant.common import MockConfigEntry
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
-from custom_components.musiccast_extras.const import DOMAIN
+from custom_components.musiccast_extras.const import CORE_TAKEOVERS, DOMAIN
 
 from .conftest import RECEIVER_ID, Speaker, async_setup_core
 
@@ -101,3 +111,80 @@ async def test_core_takes_over_new_install(
         if e.unique_id.endswith(("_surround_ai", "_speaker_pattern"))
     ]
     assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+
+
+def _capability(platform: str, capability_id: str) -> Capability:
+    """Return a capability the core integration makes an entity of the platform of."""
+    args = (capability_id, capability_id, EntityType.CONFIG)
+    if platform == "switch":
+        return BinarySetter(*args, lambda: True, AsyncMock())
+    if platform == "number":
+        return NumberSetter(*args, lambda: 1, AsyncMock(), 0, 10, 1)
+    return OptionSetter(*args, lambda: "a", AsyncMock(), {"a": "a", "b": "b"})
+
+
+async def test_no_duplicates(
+    hass: HomeAssistant,
+    receiver: Speaker,
+    cd_player: Speaker,
+    aioclient_mock: AiohttpClientMocker,
+    mock_config_entry: MockConfigEntry,
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """After an update of the core, each extra it provides moves to its entity."""
+    # The fixture lacks a third HDMI output, adaptive DSP level and mono.
+    receiver.yxc.features["system"]["func_list"].append("hdmi_out_3")
+    receiver.yxc.responses["system/getFuncStatus"]["hdmi_out_3"] = True
+    main = receiver.yxc.features["zone"][0]
+    main["func_list"] += ["adaptive_dsp_level", "mono"]
+    receiver.yxc.responses["main/getStatus"].update(adaptive_dsp_level=True, mono=False)
+
+    # An older core: the extras create all of them.
+    await async_setup_core(hass, [receiver, cd_player], aioclient_mock)
+    mock_config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+    ours = {
+        key: entity_registry.async_get_entity_id(platform, DOMAIN, f"{RECEIVER_ID}_{key}")
+        for platform, key, _, _ in CORE_TAKEOVERS
+    }
+    assert None not in ours.values(), ours
+    cd_mono = entity_registry.async_get_entity_id("switch", DOMAIN, "cd_id_mono")
+    assert cd_mono
+
+    # The core now provides them on the receiver, not on the CD player.
+    assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+    assert await hass.config_entries.async_unload(receiver.entry.entry_id)
+    data = receiver.musiccast.data
+    data.capabilities = [_capability(p, c) for p, _, c, per_zone in CORE_TAKEOVERS if not per_zone]
+    data.zones["main"].capabilities = [
+        _capability(p, c) for p, _, c, per_zone in CORE_TAKEOVERS if per_zone
+    ]
+    await async_setup_core(hass, [receiver], aioclient_mock)
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    for platform, key, capability_id, _ in CORE_TAKEOVERS:
+        unique_id = f"{RECEIVER_ID}_{key}"
+        assert entity_registry.async_get_entity_id(platform, DOMAIN, unique_id) is None, key
+        entry = entity_registry.async_get(ours[key])
+        assert entry.platform == "yamaha_musiccast"
+        assert entry.unique_id == f"{RECEIVER_ID}_{capability_id}"
+        assert hass.states.get(ours[key]).state not in ("unavailable", "unknown")
+    assert entity_registry.async_get(cd_mono).platform == DOMAIN
+    assert hass.states.get(cd_mono).state != "unavailable"
+    assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+
+
+@pytest.mark.skipif(
+    tuple(int(n) for n in version("aiomusiccast").split(".")[:2]) < (0, 17),
+    reason="aiomusiccast 0.17.0 added the last of them",
+)
+def test_capabilities_of_aiomusiccast() -> None:
+    """The capability IDs are those aiomusiccast uses."""
+    for _, _, capability_id, per_zone in CORE_TAKEOVERS:
+        if per_zone:
+            feature = ZoneFeature[capability_id.removeprefix("zone_")]
+            assert feature in capability_registry._zone_capabilities
+        else:
+            assert DeviceFeature[capability_id] in capability_registry._device_capabilities
