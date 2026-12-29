@@ -1,7 +1,9 @@
 """Tests for extras that newer aiomusiccast versions give to the core integration."""
 
+from collections.abc import AsyncGenerator
 from importlib.metadata import version
-from unittest.mock import AsyncMock
+import sys
+from unittest.mock import AsyncMock, patch
 
 from aiomusiccast import capability_registry
 from aiomusiccast.capabilities import (
@@ -12,15 +14,19 @@ from aiomusiccast.capabilities import (
     OptionSetter,
 )
 from aiomusiccast.features import DeviceFeature, ZoneFeature
+from homeassistant.components import yamaha_musiccast
+from homeassistant.components.sensor import SensorEntity
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
+from homeassistant.loader import async_get_integration
 import pytest
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, MockPlatform, mock_platform
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
 
 from custom_components.musiccast_extras.const import CORE_TAKEOVERS, DOMAIN
 
-from .conftest import RECEIVER_ID, Speaker, async_setup_core
+from .conftest import CD_ID, RECEIVER_ID, Speaker, async_setup_core
 
 SWITCH = "switch.living_room_surround_ai"
 SELECT = "select.living_room_speaker_pattern"
@@ -188,3 +194,117 @@ def test_capabilities_of_aiomusiccast() -> None:
             assert feature in capability_registry._zone_capabilities
         else:
             assert DeviceFeature[capability_id] in capability_registry._device_capabilities
+
+
+class CoreSensor(SensorEntity):
+    """A sensor of a newer core integration."""
+
+    def __init__(self, unique_id: str, name: str, enabled: bool) -> None:
+        """Initialize."""
+        self._attr_unique_id = unique_id
+        self._attr_name = name
+        self._attr_native_value = "core"
+        self._attr_entity_registry_enabled_default = enabled
+
+
+@pytest.fixture
+async def core_sensor_platform(hass: HomeAssistant) -> AsyncGenerator[None]:
+    """Give the core integration the sensor platform newer versions have."""
+
+    async def async_setup_entry(hass, entry, async_add_entities) -> None:
+        device_id = entry.unique_id
+        async_add_entities(
+            [
+                CoreSensor(f"{device_id}_signal_format", f"{device_id} format", True),
+                CoreSensor(f"{device_id}_wifi_signal", f"{device_id} wifi", False),
+            ]
+        )
+
+    module = MockPlatform(async_setup_entry=async_setup_entry)
+    await async_get_integration(hass, "yamaha_musiccast")
+    mock_platform(hass, "yamaha_musiccast.sensor", module)
+    platforms = {*yamaha_musiccast.PLATFORMS, Platform.SENSOR}
+    with (
+        patch.dict(sys.modules, {f"{yamaha_musiccast.__name__}.sensor": module}),
+        patch.object(yamaha_musiccast, "PLATFORMS", list(platforms)),
+    ):
+        yield
+
+
+@pytest.mark.usefixtures("core_sensor_platform")
+async def test_core_sensors_take_over(
+    hass: HomeAssistant,
+    receiver: Speaker,
+    cd_player: Speaker,
+    aioclient_mock: AiohttpClientMocker,
+    mock_config_entry: MockConfigEntry,
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """The core sensors get the entity IDs of the extras' ones and stay enabled or disabled."""
+    mock_config_entry.add_to_hass(hass)
+    user = er.RegistryEntryDisabler.USER
+    for device_id, key, object_id, disabled_by in (
+        (RECEIVER_ID, "signal_format", "living_room_audio_format", None),
+        (CD_ID, "signal_format", "kitchen_audio_format", user),
+        (CD_ID, "wifi_signal", "kitchen_wi_fi_signal", None),
+    ):
+        entity_registry.async_get_or_create(
+            "sensor",
+            DOMAIN,
+            f"{device_id}_{key}",
+            config_entry=mock_config_entry,
+            suggested_object_id=object_id,
+            disabled_by=disabled_by,
+        )
+    await async_setup_core(hass, [receiver, cd_player], aioclient_mock)
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    for entity_id, unique_id, disabled_by in (
+        ("sensor.living_room_audio_format", f"{RECEIVER_ID}_signal_format", None),
+        ("sensor.kitchen_audio_format", f"{CD_ID}_signal_format", user),
+        ("sensor.kitchen_wi_fi_signal", f"{CD_ID}_wifi_signal", None),
+    ):
+        entry = entity_registry.async_get(entity_id)
+        assert (entry.platform, entry.unique_id) == ("yamaha_musiccast", unique_id)
+        assert entry.disabled_by is disabled_by
+        assert entity_registry.async_get_entity_id("sensor", DOMAIN, unique_id) is None
+    assert hass.states.get("sensor.living_room_audio_format").state == "core"
+    # Not in use before: the core's default stays.
+    unused = entity_registry.async_get_entity_id(
+        "sensor", "yamaha_musiccast", f"{RECEIVER_ID}_wifi_signal"
+    )
+    assert entity_registry.async_get(unused).disabled_by is er.RegistryEntryDisabler.INTEGRATION
+    # The other parameters of the signal are still the extras' own.
+    assert entity_registry.async_get_entity_id(
+        "sensor", DOMAIN, f"{RECEIVER_ID}_signal_sample_rate"
+    )
+    assert await hass.config_entries.async_unload(mock_config_entry.entry_id)
+
+
+async def test_core_without_sensors(
+    hass: HomeAssistant,
+    receiver: Speaker,
+    cd_player: Speaker,
+    aioclient_mock: AiohttpClientMocker,
+    mock_config_entry: MockConfigEntry,
+    entity_registry: er.EntityRegistry,
+) -> None:
+    """After a downgrade of the core, its leftover registry entry doesn't count."""
+    receiver.entry.add_to_hass(hass)
+    entity_registry.async_get_or_create(
+        "sensor",
+        "yamaha_musiccast",
+        f"{RECEIVER_ID}_signal_format",
+        config_entry=receiver.entry,
+    )
+    platforms = [p for p in yamaha_musiccast.PLATFORMS if p != Platform.SENSOR]
+    with patch.object(yamaha_musiccast, "PLATFORMS", platforms):
+        await async_setup_core(hass, [receiver, cd_player], aioclient_mock)
+        mock_config_entry.add_to_hass(hass)
+        assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+        await hass.async_block_till_done()
+
+        ours = entity_registry.async_get_entity_id("sensor", DOMAIN, f"{RECEIVER_ID}_signal_format")
+        assert hass.states.get(ours)
+        assert await hass.config_entries.async_unload(mock_config_entry.entry_id)

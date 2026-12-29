@@ -163,6 +163,15 @@ class ConnectionSensor(MusicCastExtrasEntity, SensorEntity):
         value = self.data.get("network", {}).get("connection")
         return value if value in CONNECTIONS else None
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Return SSID and channel on Wi-Fi (the core's Wi-Fi signal sensor has none)."""
+        network = self.data.get("network", {})
+        if network.get("connection") != "wireless_lan":
+            return None
+        wlan = network.get("wireless_lan", {})
+        return {"ssid": wlan.get("ssid"), "channel": wlan.get("ch")}
+
 
 class MacAddressSensor(MusicCastExtrasEntity, SensorEntity):
     """MAC address of the interface in use (disabled by default)."""

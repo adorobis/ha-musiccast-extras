@@ -31,7 +31,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import slugify
 
 from . import browse, coordinator as extras_device, patch, url_playback, url_queue
-from .const import CORE_TAKEOVERS, DOMAIN, LEGACY_DOMAIN, error
+from .const import CORE_SENSORS, CORE_TAKEOVERS, DOMAIN, LEGACY_DOMAIN, error
 from .coordinator import MusicCastExtrasConfigEntry, MusicCastExtrasDevice
 
 _LOGGER = logging.getLogger(__name__)
@@ -215,15 +215,18 @@ async def _async_sync_device(
 def _hand_over_to_core(hass: HomeAssistant, device: MusicCastExtrasDevice) -> None:
     """Give extras the core integration now provides to its entities.
 
-    Newer aiomusiccast versions turn some extras (see CORE_TAKEOVERS)
-    into core entities. The extras then don't create theirs
-    (async_setup_device_entities), and here the registry entry of the
-    old extras entity is removed and its entity ID, name, icon, area and
-    hidden state move to the core entity, so automations keep working.
-    The core entity was set up first and got a suffixed ID (_2).
+    Newer versions of the core and aiomusiccast have entities for some
+    extras (see CORE_TAKEOVERS and CORE_SENSORS). The extras then don't
+    create theirs (async_setup_device_entities), and here the registry
+    entry of the old extras entity is removed and its entity ID, name,
+    icon, area, hidden and disabled state move to the core entity, so
+    automations keep working. The core entity was set up first and got a
+    suffixed ID (_2).
     """
+    takeovers = [(platform, key, per_zone) for platform, key, _, per_zone in CORE_TAKEOVERS]
+    takeovers += [(Platform.SENSOR, key, per_zone) for key, per_zone in CORE_SENSORS]
     ent_reg = er.async_get(hass)
-    for platform, key, _capability_id, per_zone in CORE_TAKEOVERS:
+    for platform, key, per_zone in takeovers:
         for zone_id in device.features.zones if per_zone else [extras_device.MAIN_ZONE]:
             core = device.core_capability(key, zone_id)
             ours = ent_reg.async_get_entity_id(platform, DOMAIN, device.unique_id(key, zone_id))
@@ -240,6 +243,12 @@ def _hand_over_to_core(hass: HomeAssistant, device: MusicCastExtrasDevice) -> No
             for attr in ("name", "icon", "area_id", "hidden_by"):
                 if getattr(old, attr) is not None and getattr(new, attr) is None:
                     changes[attr] = getattr(old, attr)
+            # The core disables some by default: one that was in use stays in
+            # use (Home Assistant then reloads the core entry).
+            if old.disabled_by is None and new.disabled_by is er.RegistryEntryDisabler.INTEGRATION:
+                changes["disabled_by"] = None
+            elif old.disabled_by is er.RegistryEntryDisabler.USER and new.disabled_by is None:
+                changes["disabled_by"] = old.disabled_by
             _LOGGER.info(
                 "%s is now provided by the MusicCast integration (%s): %s",
                 ours,

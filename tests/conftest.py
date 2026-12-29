@@ -252,6 +252,7 @@ def _musiccast(host: str, device_id: str, model: str, zones: dict[str, MusicCast
     musiccast.ip = host
     musiccast.features = DeviceFeature.WIRED_LAN
     musiccast.media_image_url = None
+    musiccast.web_page_url = None
     musiccast.fetch = AsyncMock()
     musiccast.turn_on = AsyncMock()
     musiccast.select_source = AsyncMock()

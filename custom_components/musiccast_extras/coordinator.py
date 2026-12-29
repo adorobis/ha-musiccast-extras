@@ -20,16 +20,18 @@ from typing import Any
 
 import aiohttp
 from aiomusiccast.exceptions import MusicCastException
+from homeassistant.components import yamaha_musiccast
 from homeassistant.config_entries import ConfigEntry
+from homeassistant.const import Platform
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError
-from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.debounce import Debouncer
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
-from .const import CORE_TAKEOVERS, DOMAIN, error
+from .const import CORE_SENSORS, CORE_TAKEOVERS, DOMAIN, error
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -370,9 +372,11 @@ class MusicCastExtrasDevice(DataUpdateCoordinator[dict[str, Any]]):
     def async_update_configuration_url(self) -> None:
         """Point the "Visit" link of the core devices at the device's web page.
 
-        The core integration sets no configuration URL. A URL someone else
-        set is left alone; ours follows IP address changes.
+        Newer core versions set the page aiomusiccast reports, if any: that
+        one is left alone, as is a URL someone else set. Ours follows IP
+        address changes.
         """
+        core_url = getattr(self.musiccast, "web_page_url", None)
         url = f"http://{self.ip_address}{self.web_path}"
         dev_reg = dr.async_get(self.hass)
         for zone_id in self.features.zones:
@@ -380,7 +384,7 @@ class MusicCastExtrasDevice(DataUpdateCoordinator[dict[str, Any]]):
             if core_device is None or core_device.configuration_url == url:
                 continue
             current = core_device.configuration_url
-            if current and not OWN_URL.fullmatch(current):
+            if current and (current == core_url or not OWN_URL.fullmatch(current)):
                 continue
             dev_reg.async_update_device(core_device.id, configuration_url=url)
 
@@ -462,8 +466,18 @@ class MusicCastExtrasDevice(DataUpdateCoordinator[dict[str, Any]]):
         """Return (platform, core unique ID) when the core has an entity for an extra.
 
         Newer aiomusiccast versions offer some extras (see CORE_TAKEOVERS) as
-        capabilities, which the core integration makes entities of.
+        capabilities, which the core integration makes entities of. Others
+        (see CORE_SENSORS) are sensors of newer core versions.
         """
+        if key in dict(CORE_SENSORS):
+            # Entries of a newer core stay in the registry after a downgrade.
+            if Platform.SENSOR not in yamaha_musiccast.PLATFORMS:
+                return None
+            unique_id = f"{self.core_device_identifier(zone_id)[1]}_{key}"
+            ent_reg = er.async_get(self.hass)
+            if ent_reg.async_get_entity_id(Platform.SENSOR, MUSICCAST_DOMAIN, unique_id) is None:
+                return None
+            return Platform.SENSOR, unique_id
         for platform, takeover_key, capability_id, per_zone in CORE_TAKEOVERS:
             if takeover_key != key:
                 continue

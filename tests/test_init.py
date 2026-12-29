@@ -181,6 +181,21 @@ async def test_configuration_url(
     assert device_registry.async_get(zone2.id).configuration_url == "http://example.com/"
 
 
+@pytest.mark.usefixtures("init_integration")
+async def test_configuration_url_of_core(
+    hass: HomeAssistant,
+    device_registry: dr.DeviceRegistry,
+    receiver: Speaker,
+    freezer: FrozenDateTimeFactory,
+) -> None:
+    """A link the core integration set is left to it."""
+    main = core_device(device_registry, receiver)
+    receiver.musiccast.web_page_url = "http://192.168.1.12/Setup/"
+    device_registry.async_update_device(main.id, configuration_url="http://192.168.1.12/Setup/")
+    await refresh(hass, freezer)
+    assert device_registry.async_get(main.id).configuration_url == "http://192.168.1.12/Setup/"
+
+
 @pytest.mark.parametrize("platforms", [[Platform.BUTTON]])
 @pytest.mark.usefixtures("init_integration")
 async def test_failed_refreshes(

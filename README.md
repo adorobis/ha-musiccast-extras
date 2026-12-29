@@ -165,7 +165,7 @@ device), next to its own entities. Their entity IDs follow the device name, e.g.
 | --- | --- | --- | --- |
 | Audio format, Sample rate, Bit depth, Bitrate, Signal error | sensor (one per parameter, per zone) | `signal_info`; only the parameters the zone returns | `<zone>/getSignalInfo` |
 | IP address (attributes: DHCP, subnet mask, gateway, DNS, IPv6, `web_settings` and `web_setup` URLs, network name) | sensor, diagnostic | always | `system/getNetworkStatus` |
-| Connection (wired, Wi-Fi, Wireless Direct, MusicCast extend) | sensor, diagnostic | always | `system/getNetworkStatus` |
+| Connection (wired, Wi-Fi, Wireless Direct, MusicCast extend; SSID and channel attributes on Wi-Fi) | sensor, diagnostic | always | `system/getNetworkStatus` |
 | MAC address (of the interface in use; all MACs as attributes) | sensor, diagnostic, disabled by default | always | `system/getNetworkStatus` |
 | Wi-Fi signal (%, with SSID and channel attributes) | sensor | a Wi-Fi connection | `system/getNetworkStatus` |
 | Tuner band, Tuner station, Tuner text (RDS radio text / DAB DLS; station attributes: ensemble, bit rate, quality) | sensor | a tuner (`fm`/`am`/`dab`, text with `rds`/`dab`) | `tuner/getPlayInfo` |
@@ -191,6 +191,12 @@ creates these entities itself (the speaker pattern options are then named `patte
 `pattern_n`, and the volume in dB has no unit). MusicCast Extras then
 stops creating its own and gives their entity IDs, names, icons and areas to the core entities,
 so automations and dashboards keep working.
+
+The same goes for Audio format, Wi-Fi signal and the "Visit" link, which are proposed for the
+Yamaha MusicCast integration itself. Its Wi-Fi signal sensor is disabled by default; if you used the
+one of MusicCast Extras, it is enabled for you and shows values after about half a minute. It has
+no SSID and channel attributes; the Connection sensor has them.
+
 
 The Yamaha Extended Control API can restart a device or only its network module, which handles
 streaming, MusicCast and DLNA. Restarting the network module helps when streaming hangs while

@@ -48,6 +48,7 @@
 # name: test_entities[sensor.kitchen_connection-state]
   StateSnapshot({
     'attributes': ReadOnlyDict({
+      'channel': 6,
       <EntityStateAttribute.DEVICE_CLASS: 'device_class'>: 'enum',
       <EntityStateAttribute.FRIENDLY_NAME: 'friendly_name'>: 'Kitchen Connection',
       <SensorEntityCapabilityAttribute.OPTIONS: 'options'>: list([
@@ -58,6 +59,7 @@
         'extend_2',
         'extend_3',
       ]),
+      'ssid': 'Home',
     }),
     'context': <ANY>,
     'entity_id': 'sensor.kitchen_connection',

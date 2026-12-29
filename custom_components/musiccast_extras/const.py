@@ -27,6 +27,13 @@ CORE_TAKEOVERS: tuple[tuple[str, str, str, bool], ...] = (
     ("select", "auro_matic_preset", "zone_AURO_MATIC_PRESET", True),
     ("number", "auro_matic_strength", "zone_AURO_MATIC_STRENGTH", True),
 )
+# Sensors newer core versions have themselves, with the same key: (extras
+# key, per zone). They are no capabilities, so the core's registry entries
+# show whether it has them. They are handed over in the same way.
+CORE_SENSORS: tuple[tuple[str, bool], ...] = (
+    ("signal_format", True),
+    ("wifi_signal", False),
+)
 
 
 @overload
