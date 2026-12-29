@@ -162,6 +162,11 @@
       "alarm_time": {
         "name": "Godzina budzika"
       }
+    },
+    "update": {
+      "firmware": {
+        "name": "Oprogramowanie"
+      }
     }
   },
   "exceptions": {

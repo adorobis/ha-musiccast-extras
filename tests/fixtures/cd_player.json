@@ -20,6 +20,8 @@
   "responses": {
     "main/getStatus": {"power": "on", "input": "cd", "mono": false},
     "system/getFuncStatus": {},
+    "system/getDeviceInfo": {"system_version": 1.18},
+    "system/isNewFirmwareAvailable": {"available": false},
     "system/getNetworkStatus": {
       "network_name": "Kitchen",
       "connection": "wireless_lan",

@@ -162,6 +162,11 @@
       "alarm_time": {
         "name": "Alarm time"
       }
+    },
+    "update": {
+      "firmware": {
+        "name": "Firmware"
+      }
     }
   },
   "exceptions": {

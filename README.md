@@ -23,7 +23,7 @@ integration:
 - **CD control**: play, pause, stop, skip and track info when a zone plays the CD.
 - **Entities for what each device supports**: signal info, Wi-Fi signal, tuner station and
   RDS/DAB text, the preset playing now (by number or name, recalls the one you pick), alarm, scenes, balance, volume in dB, Surround:AI, Auro-3D, HDMI outputs,
-  speaker pattern, restart, IP address, connection type, MAC address.
+  speaker pattern, firmware updates, restart, IP address, connection type, MAC address.
 - **"Visit" link** on each MusicCast device page, to the device's own web page: the advanced
   "Web Setup" (`/Setup/`) where the device serves one (AV receivers), else the basic settings
   page at its IP address. Checked per device when the integration starts.
@@ -182,6 +182,7 @@ device), next to its own entities. Their entity IDs follow the device name, e.g.
 | Alarm (on/off) | switch | clock `alarm` or `multi_alarm` | `clock/setAlarmSettings` |
 | Alarm time, Alarm source, Alarm volume, Alarm enabled, Alarm beep, Alarm snooze | time / select / number / switch | clock `alarm` (single alarm), `snooze` | `clock/setAlarmSettings` |
 | Alarm 1 … *n* (time, days, source, volume as attributes) | sensor, read-only | clock `multi_alarm` | `clock/getSettings` |
+| Firmware (installed version, and whether there is a newer one) | update | the device answers the check | `system/isNewFirmwareAvailable`, `getDeviceInfo` |
 | Restart, Restart network module | button | `system_reboot`, `network_reboot` | `system/requestSystemReboot`, `requestNetworkReboot` |
 
 Some of these are also built into newer aiomusiccast versions: Surround:AI and the speaker
@@ -197,6 +198,10 @@ Yamaha MusicCast integration itself. Its Wi-Fi signal sensor is disabled by defa
 one of MusicCast Extras, it is enabled for you and shows values after about half a minute. It has
 no SSID and channel attributes; the Connection sensor has them.
 
+The Firmware entity shows devices with newer firmware in Settings → Updates, checked every 6 hours.
+The device only says that there is an update, not which version, so the latest version reads
+"newer than 2.12". Install it in the MusicCast app or from the device's own menu: there is no
+documented request for that, so the entity has no Install button.
 
 The Yamaha Extended Control API can restart a device or only its network module, which handles
 streaming, MusicCast and DLNA. Restarting the network module helps when streaming hangs while
@@ -423,6 +428,9 @@ Dodatki do wbudowanej integracji Yamaha MusicCast:
   częstotliwość, rozdzielczość, przepływność), sygnał Wi-Fi, stacja tunera i tekst RDS/DAB, aktualnie grany preset jako numer (0, gdy nic nie pasuje) i jako lista nazw – wybór wywołuje preset na urządzeniu, budzik,
   sceny, balans, głośność w dB, Surround:AI, Auro-3D, wyjścia HDMI, konfiguracja głośników,
   przyciski restartu, adres IP, rodzaj połączenia, adres MAC.
+- **Informacja o nowym oprogramowaniu urządzenia** w Ustawienia → Aktualizacje, sprawdzana co 6
+  godzin. Urządzenie nie podaje numeru nowej wersji, a instaluje się ją w aplikacji MusicCast lub
+  z menu urządzenia.
 - **Link „Odwiedź”** na stronie każdego urządzenia MusicCast, do jego strony WWW: zaawansowane
   „Web Setup” (`/Setup/`), jeśli urządzenie ją ma (amplitunery AV), w przeciwnym razie podstawowe
   ustawienia pod adresem IP. Sprawdzane osobno dla każdego urządzenia przy starcie integracji.

@@ -4,8 +4,9 @@ For every loaded Yamaha MusicCast config entry, MusicCastExtrasDevice reads
 system/getFeatures once and keeps a coordinator that fetches only what the
 device reports it supports: zone status (fields the core integration
 ignores), signal info, function status, network status, clock (alarm),
-tuner and CD play info. Nothing is tied to model names; entities are
-created from these features when the device is added.
+tuner and CD play info, and every few hours the firmware. Nothing is tied to
+model names; entities are created from these features when the device is
+added.
 
 Data is polled every minute and refreshed shortly after the device sends an
 event (the core integration's UDP push), so changes made on the device or
@@ -48,6 +49,9 @@ XML_API = "/YamahaRemoteControl/ctrl"
 XML_ZONES = {"zone2": "Zone_2", "zone3": "Zone_3"}
 XML_TIMEOUT = 5  # seconds
 AUDIO_DELAY_RANGE = {"min": 0, "max": 100, "step": 1}
+# Firmware changes rarely, and the device may ask Yamaha's server each time.
+FIRMWARE_INTERVAL = timedelta(hours=6)
+FIRMWARE_RETRY = timedelta(minutes=15)  # after a check that failed
 MUSICCAST_DOMAIN = "yamaha_musiccast"
 MAIN_ZONE = "main"
 # The "Visit" link (a device has only one): the advanced "Web Setup" of AV
@@ -144,6 +148,8 @@ class MusicCastExtrasDevice(DataUpdateCoordinator[dict[str, Any]]):
         self.web_path = "/"
         self.audio_delay_zones: list[str] = []
         self._failures = 0
+        self.firmware_supported = True
+        self._firmware_due = dt_util.utcnow()
         # Sent when the device goes away: its entities remove themselves.
         self.removed_signal = f"{DOMAIN}_removed_{id(self)}"
         super().__init__(
@@ -305,8 +311,39 @@ class MusicCastExtrasDevice(DataUpdateCoordinator[dict[str, Any]]):
             ) from err
         if self._failures:
             _LOGGER.debug("%s (%s): refresh works again", self.model, self.host)
+        if self._failures > TOLERATED_FAILURES:
+            # It was away for a while, maybe to install new firmware.
+            self._firmware_due = dt_util.utcnow()
         self._failures = 0
+        data["firmware"] = await self._async_read_firmware()
         return data
+
+    async def _async_read_firmware(self) -> dict[str, Any]:
+        """Return the firmware version and whether there is a newer one.
+
+        Checked every FIRMWARE_INTERVAL. A failed check keeps the last result
+        and does not count as a failed refresh. The device does not tell the
+        number of the newer version.
+        """
+        last: dict[str, Any] = (self.data or {}).get("firmware", {})
+        now = dt_util.utcnow()
+        if not self.firmware_supported or now < self._firmware_due:
+            return last
+        try:
+            new = await self.get("system/isNewFirmwareAvailable?type=network")
+            info = await self.get("system/getDeviceInfo")
+        except Exception as err:
+            if isinstance(err, MusicCastApiError) and not last:
+                self.firmware_supported = False
+            _LOGGER.debug("%s (%s): no firmware info (%s)", self.model, self.host, err)
+            self._firmware_due = now + FIRMWARE_RETRY
+            return last
+        self._firmware_due = now + FIRMWARE_INTERVAL
+        version = info.get("system_version")
+        # A JSON number: 1.20 arrives as 1.2.
+        if isinstance(version, float):
+            version = f"{version:.2f}"
+        return {"version": version, "available": new.get("available")}
 
     @callback
     def async_start_events(self) -> None:

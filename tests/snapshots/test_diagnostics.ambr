@@ -5,6 +5,10 @@
       dict({
         'click_mode': 'play',
         'data': dict({
+          'firmware': dict({
+            'available': True,
+            'version': '2.20',
+          }),
           'func': dict({
             'hdmi_out_1': True,
             'hdmi_out_2': False,
@@ -237,6 +241,10 @@
               'volume': 20,
             }),
             'response_code': 0,
+          }),
+          'firmware': dict({
+            'available': False,
+            'version': '1.18',
           }),
           'func': dict({
             'response_code': 0,
