@@ -465,6 +465,9 @@ działał dalej.
 
 [MIT](LICENSE)
 
+This project is not affiliated with or endorsed by Yamaha. Yamaha, MusicCast and their logos are
+trademarks of Yamaha Corporation; the license does not cover the images in the `brand` folder.
+
 [marketplace-badge]: https://img.shields.io/badge/Marketplace-custom%20repository-41BDF5.svg
 [marketplace-url]: https://www.home-assistant.io/integrations/marketplace
 [validate-badge]: https://github.com/adorobis/ha-musiccast-extras/actions/workflows/validate.yml/badge.svg
